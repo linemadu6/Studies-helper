@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study Helper</title>
+<meta name="claude:search" content="A study planner and quiz app for primary, secondary and university students. Set a weekly reading timetable, add quiz questions, test yourself, and track scores and daily streak.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Layout: one phone column, four tabs */
+:root{--bg:#eef4f1;--card:#fff;--fg:#12261f;--mute:#566b63;--line:#cddcd5;--accent:#0b6e4f;--on:#fff;--sun:#f2b705;--bad:#b3362b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1a16;--card:#172721;--fg:#e8f2ed;--mute:#9bb3a9;--line:#2b4239;--accent:#4fd1a1;--on:#08201a;--sun:#f2c53d;--bad:#ff8a7d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1a16;--card:#172721;--fg:#e8f2ed;--mute:#9bb3a9;--line:#2b4239;--accent:#4fd1a1;--on:#08201a;--sun:#f2c53d;--bad:#ff8a7d;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:520px;margin:auto;padding-block:20px}
+h1,h2,.big{font-family:"Bricolage Grotesque",system-ui,sans-serif;margin:0;line-height:1.15}
+h1{font-size:30px;font-weight:800}h2{font-size:19px;margin:20px 0 8px}
+.big{font-size:44px;font-weight:800}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0}
+button,input,select,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;min-width:0}
+button{cursor:pointer;font-weight:700}
+button.go,nav button[aria-current="true"]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+nav button{font-size:14px;padding:9px 2px}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center}.row>div{flex:1;min-width:0}
+.row button{width:auto}
+form{display:grid;gap:8px}
+small{color:var(--mute);display:block}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.week span{border:1px solid var(--line);border-radius:8px;padding:6px 0;font-size:12px}
+.week span.on{background:var(--sun);color:#241a00;border-color:var(--sun);font-weight:700}
+.opts{display:grid;gap:8px;margin-top:10px}
+.right{border:2px solid var(--accent)}.wrong{border:2px solid var(--bad)}
+</style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b6e4f"><link rel="apple-touch-icon" href="icon-192.png"><style>body{margin:0}</style>
+</head>
+<body>
+<main>
+<h1>Study Helper</h1>
+<small>Saved on this device only</small>
+<select id="level" aria-label="Your level" style="margin-top:10px"><option>Primary</option><option selected>Secondary</option><option>University</option></select>
+<nav id="nav"></nav>
+<section id="view" aria-live="polite"></section>
+</main>
+<script>
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const Q=(level,subject,q,a,b,c)=>({level,subject,q,o:[a,b,c]}); // first option is correct
+const SAMPLE=[
+Q('Primary','Maths','What is 7 × 8?','56','54','64'),
+Q('Primary','English','What is the plural of "child"?','children','childs','childes'),
+Q('Primary','Science','Which part of a plant takes in water from the soil?','Root','Leaf','Flower'),
+Q('Secondary','Maths','Solve: 3x + 5 = 20','x = 5','x = 15','x = 8'),
+Q('Secondary','Biology','Which organelle releases energy in a cell?','Mitochondrion','Nucleus','Ribosome'),
+Q('Secondary','Chemistry','What is the chemical symbol for sodium?','Na','So','S'),
+Q('University','Statistics','What is the median of 2, 9, 4, 7, 5?','5','4','5.4'),
+Q('University','Computing','What is the time complexity of binary search?','O(log n)','O(n)','O(n log n)'),
+Q('University','Economics','When price rises and other things stay equal, quantity demanded usually…','falls','rises','stays the same')];
+let S={level:'Secondary',plan:[],mine:[],scores:[],days:[]};
+try{Object.assign(S,JSON.parse(localStorage.getItem('study')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('study',JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return d};
+const mark=()=>{const k=key(new Date());if(!S.days.includes(k))S.days.push(k);save()};
+function streak(){let i=S.days.includes(key(new Date()))?0:1,n=0;while(S.days.includes(key(ago(i++))))n++;return n}
+let tab='Today',quiz=null;
+const mine=()=>S.plan.filter(p=>p.level===S.level);
+const pool=()=>SAMPLE.concat(S.mine).filter(q=>q.level===S.level);
+const lesson=(p,btn)=>`<div class="box row"><div><b>${esc(p.subject)}</b><small>${DAYS[p.day]} at ${esc(p.time)}</small></div>${btn}</div>`;
+const views={
+Today(){const t=new Date().getDay(),l=mine().filter(p=>p.day===t).sort((a,b)=>a.time.localeCompare(b.time));
+return `<div class="box"><div class="big">${streak()}</div>day study streak</div><h2>Today's reading</h2>`+
+(l.map(p=>lesson(p,p.done===key(new Date())?'<b>Done ✓</b>':`<button class="go" data-done="${p.id}">Done</button>`)).join('')||'<div class="box">Nothing planned today. Add a study time in the Timetable tab.</div>')},
+Timetable(){return `<form id="addPlan" class="box"><input id="ps" placeholder="Subject" aria-label="Subject" required maxlength="40"><div class="row"><div><select id="pd" aria-label="Day">${DAYS.map((d,i)=>`<option value="${i}" ${i===new Date().getDay()?'selected':''}>${d}</option>`).join('')}</select></div><div><input id="pt" type="time" value="16:00" aria-label="Time" required></div></div><button class="go">Add study time</button></form>`+
+mine().sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time)).map(p=>lesson(p,`<button data-del="${p.id}">Remove</button>`)).join('')},
+Quiz(){if(quiz){const {list,i,score,pick}=quiz;
+if(i>=list.length)return `<div class="box"><div class="big">${score}/${list.length}</div>${score===list.length?'All correct.':'Try again to improve.'}</div><button class="go" data-quit>Back to subjects</button>`;
+const q=list[i];return `<small>${esc(q.subject)} · Question ${i+1} of ${list.length}</small><div class="box"><b>${esc(q.q)}</b><div class="opts">${q.shown.map((o,n)=>`<button data-pick="${n}" class="${pick==null?'':o===q.o[0]?'right':n===pick?'wrong':''}" ${pick==null?'':'disabled'}>${esc(o)}${pick!=null&&o===q.o[0]?' ✓':n===pick?' ✗':''}</button>`).join('')}</div></div>${pick==null?'<button data-quit>Stop quiz</button>':'<button class="go" data-next>Next</button>'}`}
+const subs=[...new Set(pool().map(q=>q.subject))];
+return `<h2>Pick a subject</h2><div class="opts">${subs.map(s=>`<button data-start="${esc(s)}">${esc(s)} (${pool().filter(q=>q.subject===s).length})</button>`).join('')}</div><h2>Add your own question</h2><form id="addQ" class="box"><input id="qs" placeholder="Subject" aria-label="Subject" required maxlength="40"><textarea id="qq" placeholder="Question" aria-label="Question" required></textarea><input id="qa" placeholder="Correct answer" aria-label="Correct answer" required><input id="qb" placeholder="Wrong answer 1" aria-label="Wrong answer 1" required><input id="qc" placeholder="Wrong answer 2" aria-label="Wrong answer 2" required><button class="go">Save question</button></form>`},
+Progress(){const sc=S.scores.filter(s=>s.level===S.level),avg=sc.length?Math.round(sc.reduce((a,s)=>a+s.pct,0)/sc.length):0;
+return `<h2>Last 7 days</h2><div class="week">${[6,5,4,3,2,1,0].map(n=>`<span class="${S.days.includes(key(ago(n)))?'on':''}">${DAYS[ago(n).getDay()]}</span>`).join('')}</div><h2>Quiz average</h2><div class="box"><div class="big">${sc.length?avg+'%':'–'}</div>${sc.length} quizzes taken</div>`+sc.slice(-5).reverse().map(s=>`<div class="box row"><div>${esc(s.subject)}</div><b>${s.pct}%</b></div>`).join('')}};
+function draw(){$('nav').innerHTML=Object.keys(views).map(t=>`<button data-tab="${t}" aria-current="${t===tab}">${t}</button>`).join('');$('view').innerHTML=views[tab]()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.tab){tab=d.tab;quiz=null}
+else if(d.done){S.plan.find(p=>p.id==d.done).done=key(new Date());mark()}
+else if(d.del){S.plan=S.plan.filter(p=>p.id!=d.del);save()}
+else if(d.start){const list=pool().filter(q=>q.subject===d.start).map(q=>({...q,shown:[...q.o].sort(()=>Math.random()-.5)}));quiz={list,i:0,score:0,pick:null}}
+else if(d.pick){quiz.pick=+d.pick;const q=quiz.list[quiz.i];if(q.shown[quiz.pick]===q.o[0])quiz.score++}
+else if('next' in d){quiz.i++;quiz.pick=null;if(quiz.i===quiz.list.length){S.scores.push({level:S.level,subject:quiz.list[0].subject,pct:Math.round(quiz.score/quiz.list.length*100)});mark()}}
+else if('quit' in d)quiz=null;
+else return;
+draw()});
+document.addEventListener('submit',e=>{e.preventDefault();
+if(e.target.id==='addPlan'){const s=$('ps').value.trim();if(!s)return;S.plan.push({id:Date.now(),level:S.level,subject:s,day:+$('pd').value,time:$('pt').value})}
+else{const v=['qs','qq','qa','qb','qc'].map(i=>$(i).value.trim());if(v.some(x=>!x)||new Set(v.slice(2)).size<3)return alertMsg(e.target);S.mine.push(Q(S.level,...v))}
+save();draw()});
+function alertMsg(f){if(!f.querySelector('.err'))f.insertAdjacentHTML('beforeend','<small class="err">Fill every box and use three different answers.</small>')}
+$('level').value=S.level;
+$('level').onchange=e=>{S.level=e.target.value;quiz=null;save();draw()};
+draw();
+</script>
+
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script>
+</body></html>
